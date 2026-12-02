@@ -1,110 +1,46 @@
-# 제주한라대학교 AID사업단 업무 도구 모음
+# 제주한라대학교 AID사업단 업무 진행 관리 도구 — Vercel 버전
 
-AID 사업 행정 업무(문서 관리, 스캔 정리, 인쇄, 개인정보 처리)를 줄이기 위해 만든 도구를 한곳에 모은 저장소입니다.
-웹 서비스 1개와 Windows PC에서 쓰는 도구 4개가 있습니다.
+## 웹 업무관리 도구 — 두 가지 배포 버전
 
-## 한눈에 보기
-
-| 도구 | 하는 일 | 형태 | 위치 |
+| 구분 | GitHub 소스 | 접속 주소 | 서버 저장소 |
 | --- | --- | --- | --- |
-| [업무 진행 관리 도구](#1-업무-진행-관리-도구-웹) | 업무·계획·시행·지급 문서와 공문을 사번 계정별로 관리 | 웹 (Cloudflare Worker) | `src/`, `worker/` |
-| [스캔 문서 이름 정리](#2-스캔-문서-이름-정리) | `SCAN_…` 스캔 파일의 첫 페이지 ‘제목’을 읽어 파일명 변경 | Windows 프로그램 | [`tools/scan-document-renamer`](tools/scan-document-renamer/) |
-| [간편 인쇄 (Quick Print)](#3-간편-인쇄-quick-print) | PDF·한글·엑셀을 단면·흑백·1장 1페이지·1부로 고정 인쇄 | Windows 프로그램 | [`tools/quickprint`](tools/quickprint/) |
-| [개인정보 번호 찾기](#4-개인정보-번호-찾기-로컬-ocr) | 폴더 속 문서·사진·PDF에서 주민등록번호·계좌번호를 찾아 엑셀로 정리 | Windows 스크립트 | [`tools/local-scan-tool`](tools/local-scan-tool/) |
-| [가명처리](#5-가명처리) | 엑셀의 지정한 열 값을 `name1`·`jumin1` 같은 코드로 바꾸고 매핑표 생성 | Windows 스크립트 | [`tools/pseudonymize-tool`](tools/pseudonymize-tool/) |
+| 기존 ChatGPT Sites 버전 | [main 브랜치](https://github.com/yesissho/Halla-Univ.-Process/tree/main) | [ChatGPT 사이트](https://halla-aid-work-1110.sweetmyrtle1.chatgpt.site/) | Cloudflare D1 |
+| 독립 Vercel 버전 | [vercel 브랜치](https://github.com/yesissho/Halla-Univ.-Process/tree/vercel) | [Vercel 사이트](https://halla-aid-work-copy.vercel.app/) | Vercel Private Blob |
 
-Windows 도구는 모두 **PC 안에서만 동작**하며 문서 내용을 외부 서버나 AI 서비스로 보내지 않습니다. 각 폴더의 README에 설치·사용법이 있습니다.
+Vercel 버전은 ChatGPT 계정 없이 접속할 수 있으며 앱 자체 사번·비밀번호 인증은 유지합니다. 두 버전의 계정과 문서 데이터는 서로 공유하지 않습니다. 기존 문서를 옮기려면 기존 사이트에서 JSON 백업 후 Vercel에서 사번을 새로 등록하고 JSON 복원합니다.
 
-### 개인정보 처리 흐름 (4 → 5)
+## Vercel 설치 및 배포
 
-```
-문서 폴더 ─[개인정보 번호 찾기]→ 추출결과.xlsx ─[사람 검토·수정]→ ─[가명처리]→ 가명처리.xlsx (외부 활용)
-                                                                      └→ 매핑표.xlsx (PC에 따로 보관)
-```
+1. 저장소의 `vercel` 브랜치를 선택합니다. 기존 `main` 브랜치는 ChatGPT Sites용입니다.
+2. Vercel 프로젝트에 **Private Blob** 저장소를 연결하여 `BLOB_READ_WRITE_TOKEN` 환경변수를 설정합니다. 실제 토큰은 GitHub에 올리지 않습니다.
+3. Framework: Other / Node.js: 24.x / Install Command: `npm install` / Build Command: `npm run build` / Output Directory: `public`.
+4. ChatGPT 계정 없이 접근하도록 Vercel 자체 배포 보호 설정을 확인합니다. 앱 자체 사번 인증을 해제하지 않습니다.
+5. 배포 후 계정 등록, 로그인, 문서 생성, 수정, 저장, 재조회 및 로그아웃을 확인합니다.
 
-## 저장소 구성
+현재 운영 사이트는 직접 소스 업로드 방식으로 배포되었으며, GitHub 자동 배포는 아직 연결하지 않았습니다.
 
-| 경로 | 내용 |
-| --- | --- |
-| `src/`, `worker/`, `db/`, `drizzle/`, `scripts/`, `tests/` | 업무 진행 관리 도구(웹) 소스 |
-| `docs/` | 웹 도구의 업무 프로세스·기능 명세·데이터 구조·화면 구성 문서 |
-| `tools/` | Windows용 업무 도구 (도구마다 폴더 하나, 배포용 zip 포함) |
-| `.agents/skills/` | AI 작업용 문서 등록 스킬 |
+## 소스 구성
 
----
+- `api/handler.js`: Vercel 서버 API, Private Blob 연결, ETag 조건부 저장 및 자동 재시도.
+- `vercel.json`: Vercel 빌드 및 라우팅 설정.
+- `scripts/build.mjs`: 서버 및 정적 웹 자산 빌드.
+- `src/`: 로그인 화면과 업무관리 화면.
+- `worker/index.js`: 기존 인증 및 업무관리 API 로직.
+- `tests/vercel-smoke.mjs`: 실서버 API 테스트. 승인된 테스트 환경에서만 `QA_BASE_URL=https://테스트주소 QA_CONFIRM=yes node tests/vercel-smoke.mjs` 실행. 테스트용 계정이 생성되며 테스트 문서는 종료 시 삭제됩니다.
 
-## 1. 업무 진행 관리 도구 (웹)
+## 검증 상태
 
-사번과 개인 비밀번호로 가입·로그인하며, 업무·계획·시행·지급 문서와 공문은 로그인한 사번의 서버 저장소에만 조회·저장됩니다. 같은 계정으로 다른 PC에서도 이어서 이용합니다. 상세 설계는 [`docs/`](docs/) 참고.
+2026-12-02 운영 배포 `dpl_Hs7nfYxbrtStTwrf6jUnLwkUw4DF`에서 신규 등록, 로그인, 문서 생성·반복 저장 5회, 저장 데이터 재조회, 충돌 방지, 로그아웃, 재로그인 후 데이터 유지, 비로그인 접근 차단 API 테스트를 통과했습니다. 브라우저 버튼 클릭 전수 테스트 및 실제 직원 신원 확인은 미완료입니다.
 
-### 사용
+이 저장소는 공개 저장소입니다. 실제 업무 자료, 개인정보, 운영 계정 비밀번호, 데이터베이스 및 저장소 인증키는 올리지 않습니다. 공개 테스트 계정에는 실제 자료를 저장하지 마세요.
 
-- 첫 접속: **사번 등록** → 숫자 사번(3~20자리), 비밀번호(8~128자), 비밀번호 확인.
-- 이후 접속: **로그인**. 상단에 현재 사번과 로그아웃 버튼 표시.
-- 새 계정은 빈 문서함으로 시작합니다. **백업·복원 → 이 PC의 기존 자료 가져오기**에서 로그인 도입 전 이 브라우저에 저장된 본인 자료를 확인하여 가져올 수 있습니다. 다른 PC 자료는 JSON 백업·복원으로 이동합니다.
-- 입력한 사번의 실제 재직 여부를 확인하는 절차는 없으며, 먼저 등록된 사번을 계정 식별자로 사용합니다. 기존에 등록된 사번으로 다른 계정을 만들 수 없습니다.
-- 비밀번호는 개별 salt와 PBKDF2-SHA256 해시로 저장하며 원문은 저장하지 않습니다. 현재 비밀번호 분실 복구·재설정 기능은 제공하지 않습니다.
-- 세션은 Secure/HttpOnly/SameSite=Strict 쿠키이며 8시간 후 만료됩니다. 모든 문서 API에서 서버가 세션의 사번을 기준으로 권한을 확인합니다. 클라이언트가 전달한 다른 사번을 소유자로 사용하지 않습니다.
-- 여러 창에서 동시에 저장하면 먼저 반영된 수정 사항을 보호하고, 뒤늦은 저장에는 충돌 안내를 표시합니다. 입력 내용은 유지되므로 백업 후 새로고침합니다.
-- 로컬 폴더 생성은 PC Chrome/Edge에서 지원하며 폴더 연결 정보는 브라우저·계정별로 보관합니다. 로컬 폴더와 파일이 서버에 업로드되지는 않습니다.
-- 자료 저장 실패 시 완료로 표시하지 않고 현재 창에 이유를 표시합니다. 한 계정의 저장 요청 크기 한도는 약 1.5MB입니다.
+## 기존 버전 및 Windows 도구
 
-### 소스와 실행
+원본 ChatGPT Sites 버전과 Windows 도구 설명은 [main 브랜치 README](https://github.com/yesissho/Halla-Univ.-Process/blob/main/README.md)를 참고하세요.
 
-- `src/`: 기존 대시보드와 사번 로그인 화면.
-- `worker/index.js`: 인증·계정 등록·사번별 데이터 API. Cloudflare Worker / Sites D1의 `DB` 바인딩 사용.
-- `db/schema.ts`, `drizzle/`: 스키마와 누적 마이그레이션. 이전에 적용된 마이그레이션은 변경하지 않습니다. 과거 관리자 발급 계정 테이블은 보존하며 현재 사번 등록은 별도 테이블을 사용합니다.
-- `scripts/build.mjs`: 자산을 내장한 `dist/server/index.js` 생성. 공개 배포 파일에 비밀번호, 세션, 사용자 문서는 포함하지 않습니다.
+## 테스트 계정
 
-```sh
-npm ci
-npm run check
-npm run build
-npm test
-```
+공개 체험 전용입니다. 누구나 접근할 수 있으므로 실제 업무 문서나 개인정보를 넣지 마세요. 아래 계정은 사용자 지정 정보이며 현재 로그인 가능 여부를 별도로 검증하지 않았습니다.
 
-로컬 UI 미리보기는 `npm run dev -- --host 127.0.0.1 --port 4173`. 테스트용 SQLite는 `.sites-runtime/preview.sqlite`에만 생성됩니다. 실제 배포는 Sites가 D1과 마이그레이션을 연결합니다. 현재 서버 구현은 Sites/Cloudflare Worker용이며 Vercel의 정적 호스팅만으로는 인증·서버 저장 기능을 실행할 수 없습니다.
-
-## 2. 스캔 문서 이름 정리
-
-[상세 설명 · 다운로드 (v1.9)](tools/scan-document-renamer/README.md)
-
-삼성 스캐너의 `SCAN_`으로 시작하는 파일명 형식에서, 첫 페이지에 **‘제목’이라고 명시된 항목이 있는 문서에 한해 제목 자동 추출을 통한 파일명 변경을 지원**합니다. 제목을 직접 입력·수정할 수도 있습니다. 같은 이름이 있으면 `(2)`를 붙이며 덮어쓰지 않습니다.
-
-설치 시 배포자가 별도로 전달하는 영문·숫자 혼합 16자리 키가 필요합니다. 이전 버전은 `versions/`에 보관합니다.
-
-## 3. 간편 인쇄 (Quick Print)
-
-[상세 설명](tools/quickprint/README.txt)
-
-PDF·한글·엑셀 파일을 단면·흑백·1장에 1페이지·1부로 고정해 인쇄합니다. 프린터 기본 설정은 바꾸지 않습니다. 탐색기에서 파일을 고르고 `Ctrl+Alt+P`를 누르면 인쇄 목록에 쌓입니다.
-
-새 PC 설치: `tools/quickprint/QuickPrint-Windows.zip`을 받아 압축을 풀고 `Install.cmd`를 실행합니다(최초 설치 시 인터넷 필요, 관리자 권한 불필요). 실행은 바탕화면 Quick Print 바로가기 또는 `Run-QuickPrint.cmd`.
-
-## 4. 개인정보 번호 찾기 (로컬 OCR)
-
-[상세 설명 · 다운로드 (v2.1)](tools/local-scan-tool/README.md)
-
-고른 폴더(하위 폴더 포함)의 사진·PDF·한글·오피스·텍스트 파일을 읽어 **주민등록번호와 계좌번호가 들어 있는 파일**을 찾고, `추출결과_날짜_시간.xlsx` 하나로 정리합니다. 사진과 PDF는 Windows 내장 글자 인식(OCR)으로 읽으며, 회전·색 보정·확대를 거쳐 다시 읽습니다.
-
-- 결과 열: `소스 파일명 | 종류 | 이름 | 주민등록번호 | 은행 | 계좌번호 | 확인필요 | 주변 글자`
-- 실행: zip 압축 해제 → `run.bat` → 검사할 폴더 경로 입력
-- OCR 결과는 숫자를 잘못 읽을 수 있어 `확인필요` 항목은 원본과 대조해야 합니다.
-
-## 5. 가명처리
-
-[상세 설명 · 다운로드 (v1.0)](tools/pseudonymize-tool/README.md)
-
-엑셀(xlsx)에서 **지정한 열의 값**을 코드로 바꾸고, 원래 값과 코드의 대응을 **매핑표 파일로 따로** 만듭니다. 4번 도구의 결과를 검토한 뒤 넣는 용도이며, 첫 줄이 열 이름인 xlsx라면 어느 파일이든 쓸 수 있습니다.
-
-- 실행: zip 압축 해제 → `run_pseudo.bat` → 엑셀 경로 입력 → 바꿀 열 이름 입력 (예: `이름, 주민등록번호, 계좌번호`)
-- 같은 값(하이픈·공백만 다른 값 포함)은 같은 코드: `name1`, `jumin1`, `acct1` …
-- 지정한 열만 바꿉니다. 다른 열에 남은 개인정보는 직접 정리해야 합니다.
-- 매핑표는 원래 값으로 되돌리는 열쇠이므로 외부로 보내지 않습니다.
-
----
-
-## 주의
-
-- 이 저장소는 **공개 저장소**입니다. 도구의 실행 결과(추출결과·가명처리·매핑표 xlsx/csv)와 실제 문서는 절대 올리지 않습니다.
-- Windows 도구 일부는 제작 환경에서 실제 Windows 실행을 검증하지 못했습니다. 각 README의 “검증 상태”를 확인하고 사본으로 먼저 시험하세요.
+- 아이디: `267331`
+- 비밀번호: `chuchu267331`
