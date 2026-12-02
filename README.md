@@ -3,6 +3,15 @@
 AID 사업 행정 업무(문서 관리, 스캔 정리, 인쇄, 개인정보 처리)를 줄이기 위해 만든 도구를 한곳에 모은 저장소입니다.
 웹 서비스 1개와 Windows PC에서 쓰는 도구 4개가 있습니다.
 
+## 웹 업무관리 도구 — 두 가지 배포 버전
+
+| 구분 | GitHub 소스 | 접속 주소 | 서버 저장소 |
+| --- | --- | --- | --- |
+| 기존 ChatGPT Sites 버전 | [main 브랜치](https://github.com/yesissho/Halla-Univ.-Process/tree/main) | [ChatGPT 사이트](https://halla-aid-work-1110.sweetmyrtle1.chatgpt.site/) | Cloudflare D1 |
+| 독립 Vercel 버전 | [vercel 브랜치](https://github.com/yesissho/Halla-Univ.-Process/tree/vercel) | [Vercel 사이트](https://halla-aid-work-copy.vercel.app/) | Vercel Private Blob |
+
+Vercel 버전은 ChatGPT 계정 없이 접속할 수 있으며 앱 자체 사번·비밀번호 인증은 유지합니다. 두 버전의 계정과 문서 데이터는 서로 공유하지 않습니다. 기존 문서를 옮기려면 기존 사이트에서 JSON 백업 후 Vercel에서 사번을 새로 등록하고 JSON 복원합니다.
+
 ## 한눈에 보기
 
 | 도구 | 하는 일 | 형태 | 위치 |
