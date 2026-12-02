@@ -7,3 +7,5 @@ const assets={'/index.html':asset(read('src/index.html').replaceAll('{{APP_FILE}
 rmSync('dist',{recursive:true,force:true});mkdirSync('dist/server',{recursive:true});
 writeFileSync('dist/server/index.js',read('worker/index.js').replace("import {assets} from './assets.js';",'const assets='+JSON.stringify(assets)+';'));
 console.log('Built authenticated Worker and dashboard assets');
+
+mkdirSync('public',{recursive:true});for(const [p,n] of [['src/app.js','dashboard.js'],['src/style.css','dashboard.css'],['src/auth.js','auth.js'],['src/auth.css','auth.css'],['src/login-effects.css','login-effects.css'],['src/campus.svg','campus.svg']])writeFileSync('public/'+n,readFileSync(p));
