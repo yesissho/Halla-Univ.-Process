@@ -37,3 +37,9 @@ npm test
 삼성 스캐너의 `SCAN_`으로 시작하는 파일명 형식에서, 첫 페이지에 **‘제목’이라고 명시된 항목이 있는 문서에 한해 제목 자동 추출을 통한 파일명 변경을 지원**합니다. 직접 제목 입력·수정도 가능합니다.
 
 설치 시 배포자가 별도로 전달하는 영문·숫자 혼합 16자리 키가 필요합니다.
+
+## 간편 인쇄 (Quick Print)
+
+[tools/quickprint](tools/quickprint/README.txt) — PDF·한글·엑셀 파일을 단면·흑백·1장에 1페이지·1부로 고정해 인쇄합니다. 프린터 기본 설정은 바꾸지 않습니다.
+
+새 PC 설치: `tools/quickprint/QuickPrint-Windows.zip`을 받아 압축을 풀고 `Install.cmd`를 실행합니다(최초 설치 시 인터넷 필요, 관리자 권한 불필요). 실행은 바탕화면 Quick Print 바로가기 또는 `Run-QuickPrint.cmd`.

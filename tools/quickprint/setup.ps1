@@ -5,6 +5,7 @@ New-Item -ItemType Directory -Force -Path $root | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'app.py') $root -Force
 Copy-Item (Join-Path $PSScriptRoot 'print-settings.ps1') $root -Force
 Copy-Item (Join-Path $PSScriptRoot 'requirements.txt') $root -Force
+Copy-Item (Join-Path $PSScriptRoot 'Run-QuickPrint.cmd') $root -Force
 $runtime = Join-Path $root 'runtime'
 try {
     if (!(Test-Path (Join-Path $runtime 'python.exe'))) {
