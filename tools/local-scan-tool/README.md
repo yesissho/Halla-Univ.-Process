@@ -44,8 +44,8 @@ Windows 내장 OCR만 사용하며 외부 서버·AI 서비스로 아무것도 �
   - 면허번호만 보여도 신분증 구역으로 처리합니다. 이전에는 '운전면허'·'1종' 글자를 못 읽으면 주민번호를 놓칠 수 있었습니다.
   - 그 위치의 주민번호는 하이픈 누락, 다른 기호, 숫자처럼 읽힌 영문자(O·I·l·S·B·Z)를 허용해 읽습니다.
   - 이름은 면허번호와 주민번호 사이 줄에서 가져옵니다.
-- 변경 파일: `parse_rules.ps1`, `README.txt` (나머지는 v2.1과 같음)
-- Windows에서 실제 면허증 사진으로는 검증하지 못했습니다. v2.1과 결과를 비교해 보세요.
+- 변경 파일: `parse_rules.ps1`, `README.txt`
+- Windows에서 실제 면허증 사진으로는 검증하지 못했습니다.
 
 ## 주의
 
@@ -55,12 +55,12 @@ Windows 내장 OCR만 사용하며 외부 서버·AI 서비스로 아무것도 �
 
 ## 다른 환경(다른 Claude 계정, ChatGPT 등)으로 이관할 때
 
-이 폴더 전체(또는 `versions/v2.1/`)를 그대로 전달하고 "이 PowerShell 도구를 수정해 줘"라고 요청하면 됩니다. 코드는 5개 파일, 약 1,500줄이며 외부 의존성이 없습니다.
+이 폴더 전체(또는 `versions/v3.1/`)를 그대로 전달하고 "이 PowerShell 도구를 수정해 줘"라고 요청하면 됩니다. 코드는 5개 파일, 약 1,500줄이며 외부 의존성이 없습니다.
 
 ## 버전
 
 | 버전 | 다운로드 | 비고 |
 | --- | --- | --- |
-| v3.1 | [Local-Scan-Tool.zip](./versions/v3.1/Local-Scan-Tool.zip) | 현재 버전 — 사업자등록번호 열 추가 |
-| v3.0 | [Local-Scan-Tool.zip](./versions/v3.0/Local-Scan-Tool.zip) | 운전면허증 패턴 인식 |
-| v2.1 | [Local-Scan-Tool.zip](./versions/v2.1/Local-Scan-Tool.zip) | 이전 버전 |
+| v3.1 | [Local-Scan-Tool.zip](./versions/v3.1/Local-Scan-Tool.zip) | 현재 버전 — 사업자등록번호 열, 정보가 없는 파일 시트 |
+
+이전 버전(v2.1, v3.0)은 저장소에서 지웠습니다. 필요하면 커밋 기록에서 되살릴 수 있습니다.
