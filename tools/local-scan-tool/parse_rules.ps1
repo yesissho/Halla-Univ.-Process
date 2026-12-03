@@ -221,6 +221,22 @@ function Get-HitName {
     return @('', '')
 }
 
+# ---------- 운전면허증 (v3) ----------
+# 운전면허증은 위에서부터 [면허번호(하이픈 3개, 2-2-6-2자리)] -> [이름] -> [주민등록번호] 순서로 적혀 있다.
+# 사진에서 읽은 줄은 공백이 빠지고 하이픈이 '-'로 맞춰진 상태다. 하이픈이 점·쌍점 등으로 읽혀도 받아들인다.
+$script:LicenseNo = '(?<!\d)\d{2}[-.:·_,;=]\d{2}[-.:·_,;=]\d{6}[-.:·_,;=]\d{2}(?!\d)'
+
+# 면허증의 주민번호 줄을 너그럽게 읽는다: 숫자로 잘못 읽힌 영문자(O→0, I·l→1 등)를 고치고,
+# 6자리와 7자리 사이에 무엇이 끼어 있어도(0~3글자) 주민번호로 본다. 생년월일·성별 자리가 맞아야 한다.
+function Get-LooseRrnDigits {
+    param([string]$Line)
+    $t = $Line -creplace '[OoDQ]', '0' -creplace '[Il|!]', '1' -creplace 'Z', '2' -creplace 'S', '5' -creplace 'B', '8'
+    $t = $t -replace '\s', ''
+    $m = [regex]::Match($t, '(?<!\d)(\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))\D{0,3}([1-8]\d{6})(?!\d)')
+    if ($m.Success) { return $m.Groups[1].Value + $m.Groups[2].Value }
+    return ''
+}
+
 # ---------- 번호 찾기: 번호 하나에 한 줄 ----------
 function Find-Hits {
     # Only: '' = 둘 다, 'rrn' = 주민번호만(신분증 구역), 'acct' = 계좌번호만(통장 구역)
@@ -241,7 +257,7 @@ function Find-Hits {
     }
     $joined = ($clean -join "`n")
     $docHasKeyword = ($joined -match '계좌|구좌|예금주')
-    $isLicense = ($joined -match '운전면허|DriverLicen|Driver.sLicen') -or ($Mode -eq 'ocr' -and $joined -match '(?<!\d)[12]종')
+    $isLicense = ($joined -match '운전면허|DriverLicen|Driver.sLicen') -or ($Mode -eq 'ocr' -and ($joined -match '(?<!\d)[12]종' -or $joined -match $script:LicenseNo))
     $fileHasAcctWord = ($joined -match ($script:AcctKeyword + '|통장'))
 
     # 표의 이름 칸 위치를 줄마다 기억해 둔다.
@@ -293,6 +309,48 @@ function Find-Hits {
         }
     }
 
+    # 운전면허증 패턴: 면허번호 줄 -> (3줄 안의) 이름 줄 -> 그 아래(2줄 안) 주민번호 줄
+    if ($Mode -eq 'ocr' -and $Only -ne 'acct') {
+        for ($i = 0; $i -lt $clean.Count; $i++) {
+            if ($clean[$i] -notmatch $script:LicenseNo) { continue }
+            $lname = ''; $nameLine = -1
+            for ($j = $i + 1; $j -le [Math]::Min($clean.Count - 1, $i + 3); $j++) {
+                $v = ($clean[$j] -replace '^(성명|이름)[:：]?', '') -replace '\(.*$', ''
+                if ($v -match '^[가-힣]{2,4}$' -and (Test-NameLike $v)) { $lname = $v; $nameLine = $j; break }
+            }
+            $from = $i + 1
+            if ($nameLine -ge 0) { $from = $nameLine + 1 }
+            for ($j = $from; $j -le [Math]::Min($clean.Count - 1, $from + 1); $j++) {
+                $d = Get-LooseRrnDigits $clean[$j]
+                if ($d -eq '') { continue }
+                $rrnDigits[$d] = $true
+                $rrnLineIdx.Add($j)
+                if ($seen.ContainsKey("R$d")) {
+                    # 이미 찾은 주민번호: 이름이 확실하지 않으면 면허증 순서에 따른 이름으로 바꾼다
+                    if ($lname -ne '') {
+                        foreach ($h in $hits) {
+                            if ($h.Kind -eq '주민등록번호' -and ($h.Value -replace '\D', '') -eq $d -and @('label', 'header', 'idcard') -notcontains $h.NameSource) {
+                                $h.Name = $lname; $h.NameSource = 'idcard'
+                            }
+                        }
+                    }
+                    break
+                }
+                $seen["R$d"] = $true
+                $notes = @('주민번호: 운전면허증 순서(면허번호 -> 이름 -> 주민번호)로 찾았음 - 원본과 대조')
+                if (-not (Test-RrnChecksum $d)) { $notes += '주민번호: 검증번호 계산이 맞지 않음 - 숫자가 틀렸거나 주민번호가 아닐 수 있으니 원본과 대조' }
+                $nm = @($lname, 'idcard')
+                if ($lname -eq '') { $nm = Get-HitName $clean $j 0 $Mode '주민등록번호' -1 $FileName }
+                $hits.Add([pscustomobject]@{
+                        Kind = '주민등록번호'; Value = ($d.Substring(0, 6) + '-' + $d.Substring(6))
+                        Name = $nm[0]; NameSource = $nm[1]; Bank = ''; BankSource = ''
+                        Context = $clean[$j]; Notes = $notes
+                    })
+                break
+            }
+        }
+    }
+
     if ($Mode -eq 'ocr' -and $Only -ne 'acct' -and $hits.Count -eq 0) {
         foreach ($ai in $addrIdx) {
             $done = $false
@@ -339,7 +397,7 @@ function Find-Hits {
             if ($v -match '^(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])([01]\d|2[0-3])[0-5]\d([0-5]\d)?$') { continue }   # 날짜·시각
             # 운전면허증의 면허번호(2-2-6-2자리)는 계좌번호가 아니므로 버린다.
             $lineHasLabel = ($l -match '계좌|구좌')
-            $licenseShape = ($v -match '^\d{2}-\d{2}-\d{6}-\d{2}$')
+            $licenseShape = ($v -match '^\d{2}-\d{2}-\d{6}-\d{2}$') -or ($Mode -eq 'ocr' -and $l -match $script:LicenseNo -and $d.Length -eq 12)
             if ($isLicense -and ($licenseShape -or $Mode -eq 'ocr')) { continue }
             if ($licenseShape -and -not $lineHasLabel) { continue }
             if ($licenseShape -and $l.IndexOf('계좌') -gt $m.Index) { continue }      # '계좌' 글자보다 앞에 있는 면허번호 모양
@@ -404,7 +462,7 @@ function Find-Hits {
 # ---------- 사진·PDF 한 쪽 안에 신분증과 통장이 함께 있을 때 구역을 나눈다 ----------
 # 신분증 구역에서는 이름+주민번호만, 통장 구역에서는 이름+은행+계좌번호만 뽑는다.
 # 운전면허증 표시: '운전면허' 글자 또는 '1종'·'2종'
-$script:LicenseMarker = '운전면허|DriverLicen|Driver.sLicen|(?<!\d)[12]종'
+$script:LicenseMarker = '운전면허|DriverLicen|Driver.sLicen|(?<!\d)[12]종|' + $script:LicenseNo
 $script:IdMarker = '주민등록증|' + $script:LicenseMarker
 $script:BankMarker = '통장|계좌|구좌|예금주|은행|뱅크|농협|신협|새마을금고|우체국|수협|KOOKMIN|KBSTAR|(?<![A-Za-z0-9])(KB|NH|IBK|MG)(?![A-Za-z])|(?<![A-Za-z0-9])(KB|NH)BANK'
 
