@@ -1,4 +1,4 @@
-﻿# 폴더 안의 모든 파일을 읽어 주민등록번호·계좌번호가 있는 것만 엑셀로 정리한다.
+﻿# 폴더 안의 모든 파일을 읽어 주민등록번호·계좌번호·사업자등록번호가 있는 것만 엑셀로 정리한다.
 # 모든 처리는 이 PC 안에서만 하며, 인터넷으로 아무것도 보내지 않는다.
 param([string]$Folder)
 
@@ -440,11 +440,13 @@ try {
             }
             $hitFiles++
             foreach ($h in $hits) {
-                $rrn = ''; $acct = ''
-                if ($h.Kind -eq '주민등록번호') { $rrn = $h.Value } else { $acct = $h.Value }
+                $rrn = ''; $acct = ''; $biz = ''
+                if ($h.Kind -eq '주민등록번호') { $rrn = $h.Value }
+                elseif ($h.Kind -eq '사업자등록번호') { $biz = $h.Value }
+                else { $acct = $h.Value }
                 $found.Add([pscustomobject]@{
                         '소스 파일명' = $rel; '종류' = $h.Kind; '이름' = $h.Name; '주민등록번호' = $rrn
-                        '은행' = $h.Bank; '계좌번호' = $acct; '확인필요' = $h.Check; '주변 글자' = $h.Context
+                        '은행' = $h.Bank; '계좌번호' = $acct; '사업자등록번호' = $biz; '확인필요' = $h.Check; '주변 글자' = $h.Context
                     })
             }
         } catch {
@@ -457,12 +459,12 @@ try {
 
 # ---------- 엑셀 파일 하나로 저장 (엑셀 프로그램 없이 직접 만든다) ----------
 $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
-$h1 = @('소스 파일명', '종류', '이름', '주민등록번호', '은행', '계좌번호', '확인필요', '주변 글자')
+$h1 = @('소스 파일명', '종류', '이름', '주민등록번호', '은행', '계좌번호', '사업자등록번호', '확인필요', '주변 글자')
 $h2 = @('소스 파일명', '사유')
 $outPath = Join-Path $Folder ("추출결과_$stamp.xlsx")
 try {
     Write-Xlsx -Path $outPath -Sheets @(
-        @{ Name = '찾은 번호'; Headers = $h1; Rows = $found; Widths = @(34, 14, 10, 18, 14, 22, 70, 50); Wrap = @('확인필요') },
+        @{ Name = '찾은 번호'; Headers = $h1; Rows = $found; Widths = @(34, 14, 14, 18, 14, 22, 16, 70, 50); Wrap = @('확인필요') },
         @{ Name = '검사하지 못한 파일'; Headers = $h2; Rows = $skipped; Widths = @(40, 100); Wrap = @() }
     )
 } catch {

@@ -1,4 +1,4 @@
-﻿# 추출 규칙: 읽은 글자에서 주민등록번호·계좌번호와 그 주인 이름을 찾는다.
+﻿# 추출 규칙: 읽은 글자에서 주민등록번호·계좌번호·사업자등록번호와 그 주인 이름(상호)을 찾는다.
 # 이 파일은 글자만 다루며 네트워크를 쓰지 않는다.
 
 $script:BankPatterns = @(
@@ -237,6 +237,39 @@ function Get-LooseRrnDigits {
     return ''
 }
 
+# ---------- 사업자등록번호 (v3.1) ----------
+# 사업자등록번호는 3-2-5자리(예: 123-45-67890)이며 마지막 자리가 검증번호다.
+$script:BizLabel = '사업자|등록번호|상호|회사|법인|업체|대표자|가맹점|사업장|공급자|공급받는|판매자|발행자|매장'
+
+function Test-BizChecksum {
+    param([string]$D)
+    if ($D -notmatch '^\d{10}$') { return $false }
+    $w = @(1, 3, 7, 1, 3, 7, 1, 3, 5)
+    $sum = 0
+    for ($k = 0; $k -lt 9; $k++) { $sum += ([int][string]$D[$k]) * $w[$k] }
+    $sum += [Math]::Floor((([int][string]$D[8]) * 5) / 10)
+    return (((10 - ($sum % 10)) % 10) -eq [int][string]$D[9])
+}
+
+# 상호(회사 이름): 번호와 같은 줄이나 가까운 줄(3줄 안)의 "상호·회사명·법인명·업체명·가맹점명" 뒤 글자
+function Get-BizName {
+    param([string[]]$Clean, [int]$I, [string]$Mode)
+    $label = '(?:상\s*호\s*명?|회\s*사\s*명|법\s*인\s*명|업\s*체\s*명|가\s*맹\s*점\s*명?)'
+    foreach ($d in 0..3) {
+        foreach ($j in (@(($I - $d), ($I + $d)) | Select-Object -Unique)) {
+            if ($j -lt 0 -or $j -ge $Clean.Count) { continue }
+            $m = [regex]::Match($Clean[$j], $label + '\s*[:：]?\s*(.+)')
+            if (-not $m.Success) { continue }
+            $v = $m.Groups[1].Value
+            if ($Mode -eq 'doc') { $v = ($v -split '\t|\s{2,}|\|')[0] }
+            $v = ($v -split '대표|사업자|등록번호|전화|TEL|Tel|주소|성명|업태|종목|\d{3}-\d{2}-\d{5}')[0]
+            $v = $v.Trim(' ', ':', '：', ',', '/', '-', '|')
+            if ($v.Length -ge 2 -and $v.Length -le 40) { return @($v, 'label') }
+        }
+    }
+    return @('', '')
+}
+
 # ---------- 번호 찾기: 번호 하나에 한 줄 ----------
 function Find-Hits {
     # Only: '' = 둘 다, 'rrn' = 주민번호만(신분증 구역), 'acct' = 계좌번호만(통장 구역)
@@ -429,15 +462,59 @@ function Find-Hits {
         }
     }
 
+    # 사업자등록번호: 3-2-5자리. 하이픈이 있으면 주변에 상호·사업자 같은 낱말이 있거나 검증번호가 맞을 때,
+    # 하이픈 없는 10자리는 주변 낱말이 있고 검증번호까지 맞을 때만 가져온다.
+    $bizDigits = @{}
+    for ($i = 0; $i -lt $clean.Count; $i++) {
+        $l = $clean[$i]
+        if ($l -notmatch '\d{3}') { continue }
+        $near = $l
+        if ($i -gt 0) { $near = $clean[$i - 1] + "`n" + $near }
+        if ($i + 1 -lt $clean.Count) { $near = $near + "`n" + $clean[$i + 1] }
+        $labelNear = ($near -match $script:BizLabel)
+        foreach ($m in [regex]::Matches($l, '(?<![\d-])(\d{3})(-?)(\d{2})(-?)(\d{5})(?![\d-])')) {
+            $d = $m.Groups[1].Value + $m.Groups[3].Value + $m.Groups[5].Value
+            $hyphen = ($m.Groups[2].Value -eq '-' -and $m.Groups[4].Value -eq '-')
+            $ok = Test-BizChecksum $d
+            if ($hyphen) { if (-not ($labelNear -or $ok)) { continue } }
+            else { if (-not ($labelNear -and $ok)) { continue } }
+            $bizDigits[$d] = $true
+            if ($seen.ContainsKey("B$d")) { continue }
+            $seen["B$d"] = $true
+            $notes = @()
+            if (-not $ok) { $notes += '사업자등록번호: 검증번호 계산이 맞지 않음 - 숫자가 틀렸거나 다른 번호일 수 있으니 원본과 대조' }
+            if (-not $labelNear) { $notes += "사업자등록번호: 주변에 '상호'·'사업자' 같은 낱말이 없음 - 사업자등록번호가 맞는지 확인" }
+            $nm = Get-BizName $clean $i $Mode
+            $hits.Add([pscustomobject]@{
+                    Kind = '사업자등록번호'; Value = ($d.Substring(0, 3) + '-' + $d.Substring(3, 2) + '-' + $d.Substring(5))
+                    Name = $nm[0]; NameSource = $nm[1]; Bank = ''; BankSource = ''
+                    Context = (Get-Snippet $l $m.Index $m.Length); Notes = $notes
+                })
+        }
+    }
+    # 사업자등록번호로 본 숫자는 계좌번호 후보에서 뺀다.
+    if ($bizDigits.Count -gt 0) {
+        $keep = New-Object System.Collections.Generic.List[object]
+        foreach ($h in $hits) {
+            if ($h.Kind -eq '계좌번호' -and $bizDigits.ContainsKey(($h.Value -replace '\D', ''))) { continue }
+            $keep.Add($h)
+        }
+        $hits = $keep
+    }
+
     # 무엇을 확인해야 하는지 항목별로 적는다.
     $acctCount = @($hits | Where-Object { $_.Kind -eq '계좌번호' }).Count
     foreach ($h in $hits) {
         $notes = New-Object System.Collections.Generic.List[string]
+        if ($h.Kind -eq '사업자등록번호') {
+            if ($h.Name -eq '') { $notes.Add('상호: 찾지 못함 - 원본을 보고 직접 입력') }
+        } else {
         switch ($h.NameSource) {
             '' { $notes.Add('이름: 찾지 못함 - 원본을 보고 직접 입력') }
             'nearlabel' { if ($Mode -eq 'doc') { $notes.Add("이름: 번호와 다른 줄의 '성명' 칸에서 가져옴 - 이 번호의 주인이 맞는지 확인") } }
             'guess' { $notes.Add('이름: 표시가 없어 이름처럼 보이는 낱말을 골랐음 - 틀릴 가능성이 높으니 확인') }
             'filename' { $notes.Add('이름: 내용에서 못 찾아 파일명에서 가져옴 - 맞는지 확인') }
+        }
         }
         if ($h.Kind -eq '계좌번호') {
             switch ($h.BankSource) {
@@ -449,8 +526,12 @@ function Find-Hits {
         foreach ($x in $h.Notes) { $notes.Add($x) }
         if ($Mode -eq 'ocr') {
             if ($h.Kind -eq '주민등록번호') { $notes.Add('주민번호 숫자: 사진·PDF에서 읽은 값 - 원본과 13자리 모두 대조') }
-            else { $notes.Add('계좌번호 숫자: 사진·PDF에서 읽은 값 - 원본과 한 자리씩 대조') }
-            if ($h.Name -ne '') { $notes.Add('이름 글자: 사진·PDF에서 읽은 값 - 원본과 대조') }
+            elseif ($h.Kind -eq '계좌번호') { $notes.Add('계좌번호 숫자: 사진·PDF에서 읽은 값 - 원본과 한 자리씩 대조') }
+            else { $notes.Add('사업자등록번호 숫자: 사진·PDF에서 읽은 값 - 원본과 10자리 모두 대조') }
+            if ($h.Name -ne '') {
+                if ($h.Kind -eq '사업자등록번호') { $notes.Add('상호 글자: 사진·PDF에서 읽은 값 - 원본과 대조') }
+                else { $notes.Add('이름 글자: 사진·PDF에서 읽은 값 - 원본과 대조') }
+            }
         }
         $numbered = @()
         for ($k = 0; $k -lt $notes.Count; $k++) { $numbered += ("{0}) {1}" -f ($k + 1), $notes[$k]) }
@@ -617,13 +698,13 @@ function Get-ReadQuality {
     $joined = (($Lines -join "`n") -replace '[ \t]', '')
     $chars = [regex]::Matches($joined, '[가-힣0-9]').Count
     $hits = Find-OcrHits -Pages @(, $Lines) -FileName ''
-    $validRrn = 0; $badRrn = 0; $acct = 0
+    $validRrn = 0; $badRrn = 0; $acct = 0; $biz = 0
     foreach ($h in $hits) {
         if ($h.Kind -eq '주민등록번호') {
             if (Test-RrnChecksum ($h.Value -replace '\D', '')) { $validRrn++ } else { $badRrn++ }
-        } else { $acct++ }
+        } elseif ($h.Kind -eq '계좌번호') { $acct++ } else { $biz++ }
     }
-    $score = $validRrn * 3000 + $acct * 1000 + $badRrn * 300 + $chars
+    $score = $validRrn * 3000 + $acct * 1000 + $badRrn * 300 + $biz * 500 + $chars
     $wantsAcct = ($joined -match '통장|계좌')
     $wantsRrn = ($joined -match $script:IdMarker)
     $good = ($hits.Count -gt 0) -and ($badRrn -eq 0) -and (-not ($wantsAcct -and $acct -eq 0)) -and (-not ($wantsRrn -and $validRrn -eq 0))
