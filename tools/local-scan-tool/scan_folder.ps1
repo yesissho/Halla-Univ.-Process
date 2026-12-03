@@ -366,12 +366,13 @@ function Read-PdfFile {
 
 # ---------- 파일 검사 ----------
 $files = @(Get-ChildItem -LiteralPath $Folder -File -Recurse | Where-Object {
-        $_.Name -notmatch '^추출결과_\d{8}_\d{6}(_검사못함|_글자구조)?\.(xlsx|csv)$' -and $_.Name -notmatch '^~\$'
+        $_.Name -notmatch '^추출결과_\d{8}_\d{6}(_검사못함|_정보없음|_글자구조)?\.(xlsx|csv)$' -and $_.Name -notmatch '^~\$'
     } | Sort-Object FullName)
 if ($files.Count -eq 0) { Write-Host '이 폴더에 파일이 없습니다.'; exit 0 }
 
 $found = New-Object System.Collections.Generic.List[object]
 $skipped = New-Object System.Collections.Generic.List[object]
+$noInfo = New-Object System.Collections.Generic.List[object]     # 끝까지 읽었고 번호가 없다고 판단한 파일 (v3.1)
 $hitFiles = 0
 $n = 0
 try {
@@ -435,7 +436,21 @@ try {
                 $hits = Find-Hits -Lines $lines -Mode 'doc' -FileName $f.Name
             }
             if ($hits.Count -eq 0) {
-                if ($mode -eq 'ocr' -and $lineTotal -gt 0 -and -not $explained) { $skipped.Add([pscustomobject]@{ '소스 파일명' = $rel; '사유' = ("글자는 {0}줄 읽었지만 주민번호·계좌번호 모양의 번호를 찾지 못함 - 원본을 직접 확인" -f $lineTotal) }) }
+                # 못 읽었거나(검사하지 못한 파일 시트), 끝까지 읽었는데 번호가 없는 파일(정보가 없는 파일 시트)을 나눈다.
+                if ($mode -eq 'ocr') {
+                    if ($lineTotal -gt 0 -and -not $explained) {
+                        $noInfo.Add([pscustomobject]@{ '소스 파일명' = $rel; '읽은 방식' = '사진·PDF 글자 인식'
+                                '판단 근거' = ("글자 {0}줄을 읽었고, 통장·신분증 표시도 주민번호·계좌번호·사업자등록번호 모양의 번호도 없음. 글자 인식 결과이므로 중요한 파일은 원본을 한 번 확인" -f $lineTotal) })
+                    }
+                } else {
+                    $docLines = @($lines | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }).Count
+                    if ($docLines -eq 0) {
+                        $skipped.Add([pscustomobject]@{ '소스 파일명' = $rel; '사유' = '문서에서 글자를 꺼내지 못함 - 그림만 붙여 넣은 문서이거나 비어 있을 수 있으니 원본을 직접 확인' })
+                    } else {
+                        $noInfo.Add([pscustomobject]@{ '소스 파일명' = $rel; '읽은 방식' = '문서 글자'
+                                '판단 근거' = ("글자 {0}줄을 모두 읽었고 주민번호·계좌번호·사업자등록번호 모양의 번호가 없음 (문서 안에 그림으로 붙인 신분증·통장은 읽지 않음)" -f $docLines) })
+                    }
+                }
                 continue
             }
             $hitFiles++
@@ -461,11 +476,13 @@ try {
 $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
 $h1 = @('소스 파일명', '종류', '이름', '주민등록번호', '은행', '계좌번호', '사업자등록번호', '확인필요', '주변 글자')
 $h2 = @('소스 파일명', '사유')
+$h3 = @('소스 파일명', '읽은 방식', '판단 근거')
 $outPath = Join-Path $Folder ("추출결과_$stamp.xlsx")
 try {
     Write-Xlsx -Path $outPath -Sheets @(
         @{ Name = '찾은 번호'; Headers = $h1; Rows = $found; Widths = @(34, 14, 14, 18, 14, 22, 16, 70, 50); Wrap = @('확인필요') },
-        @{ Name = '검사하지 못한 파일'; Headers = $h2; Rows = $skipped; Widths = @(40, 100); Wrap = @() }
+        @{ Name = '검사하지 못한 파일'; Headers = $h2; Rows = $skipped; Widths = @(40, 100); Wrap = @() },
+        @{ Name = '정보가 없는 파일'; Headers = $h3; Rows = $noInfo; Widths = @(40, 18, 100); Wrap = @('판단 근거') }
     )
 } catch {
     Write-Host "엑셀 파일을 만들지 못해 CSV 파일로 저장합니다: $($_.Exception.Message)"
@@ -474,11 +491,15 @@ try {
     if ($skipped.Count -gt 0) {
         $skipped | Select-Object $h2 | Export-Csv -LiteralPath (Join-Path $Folder ("추출결과_${stamp}_검사못함.csv")) -NoTypeInformation -Encoding UTF8
     }
+    if ($noInfo.Count -gt 0) {
+        $noInfo | Select-Object $h3 | Export-Csv -LiteralPath (Join-Path $Folder ("추출결과_${stamp}_정보없음.csv")) -NoTypeInformation -Encoding UTF8
+    }
 }
 
 Write-Host ''
 Write-Host ("완료: 파일 {0}개를 검사했고, 그중 {1}개에서 번호 {2}건을 찾았습니다." -f $files.Count, $hitFiles, $found.Count)
-if ($skipped.Count -gt 0) { Write-Host ("검사하지 못했거나 번호를 못 찾은 파일: {0}건 - 결과 파일의 둘째 시트를 확인하세요." -f $skipped.Count) }
+if ($skipped.Count -gt 0) { Write-Host ("검사하지 못했거나 번호를 못 읽은 파일: {0}건 - 결과 파일의 둘째 시트를 확인하세요." -f $skipped.Count) }
+if ($noInfo.Count -gt 0) { Write-Host ("끝까지 읽었고 번호가 없다고 판단한 파일: {0}개 - 결과 파일의 셋째 시트에 있습니다." -f $noInfo.Count) }
 if ($script:ocrReady -and -not $script:drawReady) { Write-Host "참고: 사진 돌리기·색 보정 기능을 쓰지 못했습니다(있는 그대로만 읽음): $($script:drawProblem)" }
 if ($script:rotProblem -ne '') { Write-Host "참고: Windows 글자 인식의 회전 기능을 쓰지 못해 그림을 직접 돌려 읽었습니다: $($script:rotProblem)" }
 if ($script:ocrReady -and -not $script:drawReady) { } elseif ($script:drawProblem -ne '') { Write-Host "참고: 일부 사진은 돌리기·색 보정을 하지 못했습니다: $($script:drawProblem)" }
